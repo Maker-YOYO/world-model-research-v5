@@ -50,7 +50,7 @@
   const state = {
     kind: 'all', query: '', topic: '', tag: '', tagQuery: '', tagsExpanded: false,
     filters: {...emptyFilters}, sort: 'relevance', limit: pageSize, records: null, byId: null,
-    openId: null, rendered: null, readerMatch: null, listScroll: 0, lastCard: null, asOf: ''
+    openId: null, rendered: null, readerMatch: null, listScroll: 0, lastCard: null, asOf: '', publicAsOf: ''
   };
   if (matchMedia('(max-width:850px)').matches) get('kb-refinements').open = false;
 
@@ -106,7 +106,8 @@
 
   function init(report, events) {
     if (state.records) return;
-    state.asOf = report.events_as_of || report.checked;
+    state.publicAsOf = report.events_as_of || report.checked || '';
+    state.asOf = [state.publicAsOf, ...teamRows.map(row => row.date)].filter(Boolean).sort().at(-1);
     for (const product of report.products) productNames.set(product.id, product.name);
     const available = new Map([...publicReviews(report), ...publicNews(events)].map(row => [row.id, row]));
     for (const article of local.articles) {
@@ -270,10 +271,10 @@
     get('kb-filter-count').hidden = !amount;
   }
 
-  function earliestDate(days) {
-    if (!days || !state.asOf) return '';
-    const last = Date.parse(state.asOf + 'T00:00:00Z');
-    return new Date(last - (Number(days) - 1) * 86400000).toISOString().slice(0, 10);
+  function dateWindow(days, asOf) {
+    if (!days || !asOf) return null;
+    const last = Date.parse(asOf + 'T00:00:00Z');
+    return {since: new Date(last - (Number(days) - 1) * 86400000).toISOString().slice(0, 10), until: asOf};
   }
 
   function renderList() {
@@ -284,11 +285,19 @@
       versions.every(version => record.versions.has(version)));
     const currentKind = record => kind === 'all' || record.kind === kind;
     const currentTopic = record => !topic || record.themes.has(topic);
-    const since = earliestDate(filters.time);
+    const publicWindow = dateWindow(filters.time, state.publicAsOf);
+    const teamWindow = dateWindow(filters.time, state.asOf);
+    const windowFor = kind => kind === 'review' || kind === 'news' ? publicWindow : teamWindow;
+    const inDateWindow = record => {
+      const range = windowFor(record.kind);
+      return !range || record.date?.length === 10 && record.date >= range.since && record.date <= range.until;
+    };
+    const differentWindows = kind === 'all' && publicWindow?.since !== teamWindow?.since;
+    const since = differentWindows ? '' : windowFor(kind)?.since;
     const base = queried.filter(record => (!filters.material || record.category === filters.material) &&
       (!filters.product || record.products?.includes(filters.product)) &&
       (!filters.author || record.authors.includes(filters.author)) &&
-      (!since || record.date?.length === 10 && record.date >= since && record.date <= state.asOf));
+      inDateWindow(record));
     const scoped = base.filter(record => currentKind(record) && currentTopic(record));
     const matches = scoped.filter(record => !tag || record.tagKeys.has(tag));
     const newest = (a, b) => text(b.date).localeCompare(text(a.date));
