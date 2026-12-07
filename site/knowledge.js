@@ -2,22 +2,30 @@
   'use strict';
 
   const local = window.V5_LIBRARY;
-  const teamById = new Map((local.team?.documents || []).map(record => [record.id, record]));
-  const teamRows = local.documents.map(record => {
+  const teamById = new Map([...local.team.documents, ...local.team.archiveDocuments].map(record => [record.id, record]));
+  function teamRow(record) {
     const info = teamById.get(record.id);
     return {
-      ...record, category: info?.category, date: info?.date, dateBasis: info?.dateBasis,
+      ...record, category: info?.category, date: info?.date, dateBasis: info?.dateBasis, version: info?.version,
       dates: info?.dates, tags: [...(info?.tags || []), record.topic]
     };
-  });
-  const localRows = [...teamRows, ...local.articles];
-  const localById = new Map(localRows.map(record => [record.id, record]));
-  const labels = {internal: '内部资料', review: '网络测评', news: '资讯'};
+  }
+  const teamRows = local.documents.map(teamRow);
+  const archiveRows = local.archives.map(teamRow);
+  const caseRows = local.cases.map(entry => ({
+    id: 'case-' + entry.id, href: '#gameplay/' + entry.id, title: entry.title, kind: 'case', coverage: 'case',
+    authors: entry.source.authors, aliases: entry.aliases || [], date: entry.updated,
+    category: entry.type, topic: entry.type, tags: [entry.type, entry.stage, ...entry.platforms],
+    summary: entry.gameplay, blocks: [entry.highlight, entry.model].map(text => ({text}))
+  }));
+  const localRows = [...teamRows, ...local.articles, ...caseRows];
+  const localById = new Map([...localRows, ...archiveRows].map(record => [record.id, record]));
+  const labels = {internal: '内部资料', case: '玩法案例', review: '网络测评', news: '资讯'};
   const reviewTypes = {
     'hands-on': '作者实测', benchmark: '研究评测', analysis: '资料解读',
     media: '媒体报道', official: '官方资料'
   };
-  const formats = {document: 'Word 全文', full: '本地全文', excerpt: '收录摘录', summary: '收录摘要'};
+  const formats = {document: 'Word 全文', case: '案例条目', full: '本地全文', excerpt: '收录摘录', summary: '收录摘要'};
   const topics = [
     {id: 'research', name: '基础与研究', categories: ['入门综述', '团队研究', '产品与研究'], words: /入门|技术路线|能力定义/},
     {id: 'gameplay', name: '玩法与叙事', categories: ['玩法策划', '玩法调研', '案例整理', '玩法案例', '原型记录'], words: /跑团|互动叙事|世界探索|多人交互/},
@@ -92,7 +100,8 @@
       if (key && !tagNames.has(key)) tagNames.set(key, simple(label));
     }
     const descriptors = [record.title, record.topic, ...(record.tags || [])].join(' ');
-    record.themes = new Set(topics.filter(topic => topic.categories.includes(record.category) || topic.words?.test(descriptors))
+    record.themes = new Set(topics.filter(topic => topic.id === 'gameplay' && record.kind === 'case' ||
+      topic.categories.includes(record.category) || topic.words?.test(descriptors))
       .map(topic => topic.id));
     record.headTerms = clean([record.title, record.originalTitle, ...record.authors, ...(record.aliases || [])].join(' '));
     record.metaTerms = clean([record.topic, record.category, record.version, ...(record.tags || []),
@@ -128,8 +137,8 @@
       Number(b.kind === 'review') - Number(a.kind === 'review') ||
       text(b.date).localeCompare(text(a.date))
     );
-    state.records = [...teamRows, ...publicRows].map(prepare);
-    state.byId = new Map(state.records.map(record => [record.id, record]));
+    state.records = [...teamRows, ...publicRows, ...caseRows].map(prepare);
+    state.byId = new Map([...state.records, ...archiveRows.map(prepare)].map(record => [record.id, record]));
   }
 
   function positionOf(record, query) {
@@ -179,7 +188,7 @@
       : '';
     return '<span class="kb-kind-label" data-kind="' + record.kind + '">' + labels[record.kind] + '</span>' +
       (record.category ? '<span>' + escape(record.category) + '</span>' : '') +
-      '<span class="kb-coverage">' + formats[record.coverage] + '</span>' + time;
+      (record.kind === 'case' ? '' : '<span class="kb-coverage">' + formats[record.coverage] + '</span>') + time;
   }
 
   function cardTags(record, reading = false) {
@@ -199,13 +208,13 @@
     const position = positionOf(record, query);
     const hit = position !== null ? snippet(record.blocks[position].text, query) : '';
     return '<article class="kb-card" data-kind="' + record.kind + '"><a class="kb-card-link" id="kb-card-' + escape(record.id) +
-      '" data-kb-card="' + escape(record.id) + '" href="' + escape(hashFor(record.id, position)) + '">' +
+      '" data-kb-card="' + escape(record.id) + '" href="' + escape(record.href || hashFor(record.id, position)) + '">' +
       '<div class="kb-card-meta">' + metadata(record) + '</div>' +
       '<h3>' + marked(record.title, query) + '</h3>' +
       (record.authors.length ? '<p class="kb-byline">' + marked(byline(record), query) + '</p>' : '') +
       '<p class="kb-card-summary">' + marked(record.summary, query) + '</p>' +
       (hit && simple(record.summary) !== simple(record.blocks[position].text)
-        ? '<p class="kb-card-hit"><span>正文</span> ' + marked(hit, query) + '</p>' : '') +
+        ? '<p class="kb-card-hit"><span>' + (record.kind === 'case' ? '案例' : '正文') + '</span> ' + marked(hit, query) + '</p>' : '') +
       '</a><div class="kb-row-end">' + cardTags(record) + '<span aria-hidden="true">›</span></div></article>';
   }
 
@@ -278,7 +287,8 @@
   }
 
   function renderList() {
-    const {kind, query, tag, topic, filters, limit, records, sort} = state;
+    const {kind, query, tag, topic, filters, limit, sort} = state;
+    const records = /\bv4\b|上一版|历史版/i.test(query) ? [...state.records, ...archiveRows] : state.records;
     const tokens = words(query);
     const versions = [...window.WorldModelAskCore.versionsOf(query)];
     const queried = records.filter(record => tokens.every(token => record.searchTerms.includes(token)) &&
@@ -314,8 +324,8 @@
     get('kb-list').innerHTML = matches.length ? matches.slice(0, limit).map(card).join('') :
       '<div class="kb-empty"><strong>没有匹配资料</strong><p>可以缩短关键词，或移除一项筛选。</p></div>';
     get('kb-more').hidden = matches.length <= limit;
-    const totals = {all: records.length, internal: 0, review: 0, news: 0};
-    const eligible = {all: 0, internal: 0, review: 0, news: 0};
+    const totals = {all: records.length, internal: 0, case: 0, review: 0, news: 0};
+    const eligible = {all: 0, internal: 0, case: 0, review: 0, news: 0};
     for (const record of records) totals[record.kind]++;
     for (const record of base) {
       if (!currentTopic(record) || tag && !record.tagKeys.has(tag)) continue;
@@ -380,6 +390,15 @@
       ? '<p class="kb-attribution">分享记录　' + shared.map(value =>
         '<time datetime="' + escape(value) + '">' + escape(value.replaceAll('-', '.')) + '</time>'
       ).join('、') + '</p>' : '';
+    const previousEditions = archiveRows.filter(row => row.archive_of === record.id);
+    const versions = record.archive_of
+      ? '<a href="' + hashFor(record.archive_of) + '">查看当前版本</a>'
+      : previousEditions.map(row => '<a href="' + hashFor(row.id) + '">查看历史版本 · ' +
+        escape(row.version || row.title) + '</a>').join('　');
+    const relatedCases = local.cases.filter(entry => entry.source.document === record.id);
+    const casesLink = relatedCases.length === 1
+      ? '<a href="#gameplay/' + relatedCases[0].id + '">查看结构化案例</a>'
+      : relatedCases.length ? '<a href="#gameplay">查看游戏玩法案例表</a>' : '';
     const ask = window.WorldModelAsk.hasSource(record.id)
       ? '<a class="kb-ask-from-reader" href="#knowledge/ask/' + encodeURIComponent(record.id) + '">问这篇资料</a>' : '';
     get('kb-article').innerHTML = '<header class="kb-article-head"><div class="kb-article-meta">' +
@@ -387,7 +406,9 @@
       marked(record.title, query) + '</h2>' + (authors ? '<p class="kb-byline">' + authors + '</p>' : '') +
       (record.originalTitle ? '<p class="kb-original-title" lang="en">' + escape(record.originalTitle) + '</p>' : '') +
       cardTags(record, true) + overview + condition + (record.attribution ? '<p class="kb-attribution">' + escape(record.attribution) + '</p>' : '') +
-      history + (record.kind !== 'internal' && record.dateBasis ? '<p class="kb-attribution">' + escape(record.dateBasis) + '</p>' : '') +
+      history + (versions || casesLink || record.version && record.kind === 'internal'
+        ? '<p class="kb-attribution">' + [escape(record.version), versions, casesLink].filter(Boolean).join('　') + '</p>' : '') +
+      (record.kind !== 'internal' && record.dateBasis ? '<p class="kb-attribution">' + escape(record.dateBasis) + '</p>' : '') +
       (hit != null ? '<a class="kb-location" href="' + escape(hashFor(record.id, hit)) +
         '">' + marked(snippet(record.blocks[hit].text, query), query) + '</a>' : '') + '</header>' +
       '<div class="kb-body">' + body + '</div>' +
@@ -570,9 +591,10 @@
   const zoom = get('kb-zoom');
   const zoomImage = zoom.querySelector('img');
   get('knowledge').addEventListener('click', event => {
-    const image = event.target.closest('button.kb-figure')?.querySelector('img');
+    const figure = event.target.closest('button.kb-figure');
+    const image = figure?.querySelector('img');
     if (!image || zoom.open) return;
-    zoomImage.src = image.src;
+    zoomImage.src = figure.dataset.fullSrc || image.src;
     zoomImage.alt = image.alt;
     zoom.showModal();
   });
@@ -589,6 +611,10 @@
     indexRows: localRows.filter(record => !record.review),
     open(id, query) {
       const record = localById.get(id);
+      if (record?.href) {
+        location.hash = record.href;
+        return;
+      }
       state.readerMatch = {id, query};
       state.rendered = null;
       state.lastCard = null;

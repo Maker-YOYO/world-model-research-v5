@@ -302,7 +302,8 @@
   function hasSource(id) {
     if (index) return Boolean(index.source(id));
     try {
-      return window.V5_LIBRARY.team.documents.some(document => document.id === id) ||
+      return [...window.V5_LIBRARY.team.documents, ...window.V5_LIBRARY.team.archiveDocuments]
+        .some(document => document.id === id) ||
         getCorpus().records.some(record => record.id === id);
     } catch {
       return false;
@@ -357,7 +358,8 @@
     if (!index) {
       try {
         const faqs = window.V5_FAQ || [];
-        index = core.createIndex(getCorpus(), window.V5_LIBRARY?.team, window.V5_LIBRARY?.documents, faqs, window.V5_LIBRARY?.articles);
+        const library = window.V5_LIBRARY;
+        index = core.createIndex(getCorpus(), library.team, [...library.documents, ...library.archives], faqs, library.articles);
         const dated = get('kb-ask-date');
         dated.textContent = index.teamCount + ' 篇团队文档 · 公开资料截至 ' + index.asOf.replaceAll('-', '.');
         dated.hidden = false;
@@ -389,7 +391,8 @@
   }
 
   function validReference(ref) {
-    return ref && Number.isInteger(ref.number) && /^#knowledge\/[\w%.-]+(?:\/\d+)?$/.test(ref.href || '');
+    return ref && Number.isInteger(ref.number) &&
+      /^(?:#knowledge\/[\w%.-]+(?:\/\d+)?|#gameplay\/[a-z0-9-]+)$/.test(ref.href || '');
   }
 
   const articleHref = ref => ref.href.replace(/\/\d+$/, '');
@@ -842,6 +845,36 @@
     return {...result, notice, mode:'offline', label:result.status === 'answer' ? '离线问答' : '离线问答 · 依据不足'};
   }
 
+  function caseFact(question, options) {
+    if (options.sourceId || options.from || options.to || options.type || options.author || options.tag ||
+        options.include?.length || options.exclude?.length || options.version || options.scope === 'team') return null;
+    const metric = /下载量|下载数|多少下载|下载了?多少|销量|卖了?多少|售出多少|销量多少/.test(question);
+    const platform = /什么平台|哪个平台|哪些平台|支持.*平台|在哪.*(?:玩|下载|体验)|哪里.*(?:玩|下载|体验)|试玩入口/.test(question);
+    if (!metric && !platform) return null;
+    const normalize = value => String(value).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+    const request = normalize(question);
+    const matches = window.V5_LIBRARY.cases.filter(entry => {
+      const aliases = [entry.title, ...entry.title.split(/[《》]/), ...(entry.aliases || [])].map(normalize);
+      return aliases.some(alias => alias.length >= 3 && request.includes(alias));
+    });
+    if (matches.length !== 1) return null;
+    const entry = matches[0];
+    const data = entry.market;
+    const field = /下载/.test(question) ? '下载量' : /销量|卖|售出/.test(question) ? '销量' : '';
+    const market = data && (!field || field === data.metric)
+      ? data.scope + '的' + data.metric + '为' + data.label + (data.date ? '，披露日为 ' + data.date : '') + '。'
+      : entry.stage === '团队策划' ? '这条是团队策划，商业数据不适用。'
+      : '案例表暂未核到可引用的' + (field || '市场数据') + '。';
+    const access = entry.entries.length ? '已核到的入口有 ' +
+      entry.entries.map(link => link.platform + '（' + link.label + '）').join('、') + '。'
+      : '已登记' + (entry.platforms.length ? entry.platforms.join('、') : '来源线索') + '，体验入口待核对。';
+    const statements = [metric && market, platform && access].filter(Boolean).join('\n\n');
+    return {status:'answer', label:'玩法案例', mode:'offline', answer:statements + ' [1]', references:[{
+      number:1, title:entry.title, category:'玩法案例', href:'#gameplay/' + entry.id,
+      date:entry.updated, dateBasis:'收录日', excerpt:statements, previewLabel:'案例与来源'
+    }]};
+  }
+
   async function respond(question, options, progress, thread, preset) {
     const settings = retrievalSettings(options);
     if (preset) return faqResponse(thread, question, settings, preset);
@@ -854,6 +887,8 @@
     let notice = options.online && !navigator.onLine ? '当前网络不可用，已切换到离线。' : '';
     if (fixed?.kind === 'social') return {status: 'answer', label: '知识库助手', answer: fixed.reply, mode: 'offline'};
     if (fixed?.kind === 'catalog') return {...catalogAnswer(options), notice, mode: 'offline'};
+    const fact = caseFact(question, options);
+    if (fact) return fact;
     if (options.online && navigator.onLine) {
       try {
         let intent = fixed;

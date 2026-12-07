@@ -214,7 +214,10 @@
 
   function createIndex(corpus, team = {}, imported = [], faqs = [], articles = []) {
     const documents = team.documents || [];
-    const evidence = team.evidence || [];
+    const archives = team.archiveDocuments || [];
+    const archiveIds = new Set(archives.map(doc => doc.id));
+    const allDocuments = [...documents, ...archives];
+    const evidence = [...(team.evidence || []), ...(team.archiveEvidence || [])];
     const originalBodies = new Map([...imported, ...articles.filter(row => row.coverage !== 'summary')]
       .map(row => [row.id, row.blocks]));
     const aliases = corpus.products.flatMap(product => product.names
@@ -249,11 +252,12 @@
     const publicRows = corpus.records.map(record => makeRow({
       ...record, original: originalBodies.has(record.id)
     }));
-    const passages = documentPassages(documents, imported);
+    const passages = documentPassages(allDocuments, imported);
     const teamRows = [...evidence, ...passages].map(makeRow);
     const documentRows = documents.map(makeRow);
+    const archiveRows = archives.map(makeRow);
     const weight = new Map([...counts].map(([word, count]) => [word, Math.log(1 + publicRows.length / count)]));
-    const bySource = new Map([...publicRows, ...teamRows, ...documentRows].map(row => [row.record.id, row]));
+    const bySource = new Map([...publicRows, ...teamRows, ...documentRows, ...archiveRows].map(row => [row.record.id, row]));
     const byQuestion = new Map(faqs.flatMap(entry =>
       [entry.question, ...entry.aliases].map(question => [faqKey(question), entry])
     ));
@@ -347,8 +351,13 @@
 
     function matchedTeam(value) {
       const clean = compact(value);
-      return documents.filter(doc => [doc.title, ...doc.authors, ...doc.aliases]
+      const active = documents.filter(doc => [doc.title, ...doc.authors, ...doc.aliases]
         .some(name => compact(name) && clean.includes(compact(name))));
+      const selected = archives.filter(doc => active.some(current => current.id === doc.archiveOf) &&
+        (doc.version === 'v4' && /\bv4\b|第四版/i.test(value) || /上一版|历史版/.test(value)));
+      if (!selected.length) return active;
+      const compare = /比较|对比|区别|差异|改了|新旧/.test(value);
+      return [...active.filter(doc => compare || !selected.some(previous => previous.archiveOf === doc.id)), ...selected];
     }
 
     function fixedIntent(question) {
@@ -414,7 +423,7 @@
       for (const id of subjects) {
         const variantsForId = variants.filter(alias => alias.id === id);
         const mentions = row.record.kind === 'team'
-          ? aliasesByProduct.get(id)?.some(match => match(row.raw))
+          ? row.record.subjects?.length ? row.record.subjects.includes(id) : aliasesByProduct.get(id)?.some(match => match(row.raw))
           : row.record.subjects.includes(id) || variantsForId.some(alias => alias.match(row.heading));
         const namedVariant = !variantsForId.length || variantsForId.some(alias => alias.match(row.raw));
         if (mentions && namedVariant && matchesVersions(row, versionsByProduct.get(id))) return true;
@@ -474,7 +483,7 @@
 
     function rankTeam(question, wantedDocs, target, options, game, onlyTests, hints) {
       const {subjects} = target;
-      const names = documents.filter(doc => wantedDocs.has(doc.id)).flatMap(doc => [doc.title, ...doc.authors, ...doc.aliases]);
+      const names = allDocuments.filter(doc => wantedDocs.has(doc.id)).flatMap(doc => [doc.title, ...doc.authors, ...doc.aliases]);
       let focus = modelText(question + ' ' + hints);
       for (const name of names.sort((a, b) => b.length - a.length)) focus = focus.replaceAll(fold(name), ' ');
       const query = terms(focus.replace(filler, ' ')
@@ -485,6 +494,7 @@
       const found = [];
       for (const row of teamRows) {
         const source = row.record;
+        if (archiveIds.has(source.documentId) && !wantedDocs.has(source.documentId)) continue;
         if (wantedDocs.size && !wantedDocs.has(source.documentId)) continue;
         if (!passesFilters(source, row.text, options) || game && !source.gameplay &&
             !['玩法策划', '玩法调研', '案例整理'].includes(source.category)) continue;
@@ -591,7 +601,8 @@
           if (newMaterial(source) && (!onlyTests || ['原型记录', '团队实测'].includes(source.category)) && !items.has(source.documentId) &&
               passesFilters(source, row.text, options)) items.set(source.documentId, source);
         }
-        records = documentRows.filter(row => !wantedDocs.size || wantedDocs.has(row.record.id)).map(row =>
+        const editions = archiveRows.filter(row => wantedDocs.has(row.record.id));
+        records = [...documentRows, ...editions].filter(row => !wantedDocs.size || wantedDocs.has(row.record.id)).map(row =>
           !onlyTests && newMaterial(row.record) && passesFilters(row.record, row.text, options) ? row.record : items.get(row.record.id)
         ).filter(Boolean);
         if (more) records = records.slice(0, limit);

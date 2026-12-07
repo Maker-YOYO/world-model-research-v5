@@ -131,14 +131,14 @@ window.V5_FAQ = [
   {
     group: '团队项目',
     question: '《坐忘道的三句话》v4 的分视界怎么玩？',
-    aliases: ['坐忘道v4分视界是什么意思', '坐忘道多人跑团怎么对口供', '坐忘道v4的分视界和接龙造谎'],
+    aliases: ['坐忘道v4分视界是什么意思', '坐忘道v4多人跑团怎么对口供', '坐忘道v4的分视界和接龙造谎'],
     answer: '多人方案让队员因角色状态不同而看到不同画面，需要互相对口供来推理。队员也能接龙造谎，用一串彼此延续的描述构成新的空间。[1]',
     sources: ['xin-su-trpg-v4-split-view']
   },
   {
     group: '团队项目',
     question: '《坐忘道的三句话》v4 的直播观众能做什么？',
-    aliases: ['坐忘道v4观众怎么参与', '坐忘道里的天眼和投票是什么', '跑团v4观众如何影响观察权'],
+    aliases: ['坐忘道v4观众怎么参与', '坐忘道v4里的天眼和投票是什么', '跑团v4观众如何影响观察权'],
     answer: 'v4 的直播区域设计允许观众投票与注视盲区。被「天眼」注视的区域在该更内会受保护，观众因此能影响观察权与推理过程。[1]',
     sources: ['xin-su-trpg-v4-audience']
   },
@@ -297,5 +297,43 @@ window.V5_FAQ = [
     aliases: ['Code to Video有什么优点和取舍', '为什么代码动画容易模板化', 'CtV的可控性和同质化怎么理解'],
     answer: '报告把可控性归因于每帧都由代码渲染。创作者使用相似的技能和提示词模板时，成片容易趋同。[1]',
     sources: ['code-to-video-research-control-and-templates']
+  },
+  {
+    group: '玩法案例',
+    question: '有哪些能让玩家直接改变地形的玩法？',
+    welcome: 7,
+    aliases: ['哪些游戏能直接改地图', 'Carto和小贴纸故事怎么玩', '能改地形的玩法案例'],
+    answer: 'Carto 让玩家旋转、移动和拼接地图碎片，改变道路连接并进入新区域。[1] 《小贴纸故事》让玩家把桥等对象做成贴纸，再放到另一个位置改变场景和解谜条件。[2]',
+    sources: ['gameplay-collection-1204-carto-map', 'gameplay-collection-1204-stickers']
+  },
+  {
+    group: '团队项目',
+    question: '《借影庙》怎样让队友协作和互坑？',
+    welcome: 8,
+    aliases: ['借影庙怎么玩', '借影的影线为什么会回拽', '借影庙怎么和世界模型结合'],
+    answer: '策划让一名玩家钉影并用动作驱动器物，器物受力会沿影线反拽玩家。影子脱手后可以让队友捡回。[1] 方案还提出让没有预设影符的物件产生反应，并用队友画面信息的差异制造冲突。[2]',
+    sources: ['borrow-shadow-temple-shadow-tether', 'borrow-shadow-temple-free-objects']
+  },
+  {
+    group: '团队项目',
+    question: '心素的分视界怎样变成推理玩法？',
+    aliases: ['坐忘道多人跑团怎么对口供', '新版坐忘道分视界是什么意思', '队友为什么看到不同画面'],
+    answer: '新来稿把每个玩家的画面与自身失真和异禀状态关联。参与者交换口供，借画面差异判断各自线索能否对应。[1]',
+    sources: ['xin-su-three-lies-current-split-view']
+  },
+  {
+    group: '团队项目',
+    question: '新版《坐忘道的三句话》里弹幕怎样形成天谎？',
+    aliases: ['坐忘道众口铄金怎么触发', '坐忘道新版天谎几次', '坐忘道观众弹幕能改什么'],
+    answer: '在新来稿的设计里，大量同向弹幕会被合成一句天谎，再交给世界模型呈现改写。这项机制仅可一次。[1]',
+    sources: ['xin-su-three-lies-current-crowd-lie']
+  },
+  {
+    group: '内部测评',
+    question: 'Odyssey-3 实测里哪些操作成功了？',
+    welcome: 9,
+    aliases: ['Odyssey-3实测怎么样', 'Odyssey-3转身会怎样', 'Odyssey实测有哪些成功和失败'],
+    answer: '团队实测的河边码头场景里，水面与篝火表现较自然，移动和转头时码头反复出现，也遇到键位无响应。[1] 恐怖场景里门可以打开、灯闪过一次，拉长影子的指令未实现。[2]',
+    sources: ['odyssey-3-team-test-dock', 'odyssey-3-team-test-horror']
   }
 ];

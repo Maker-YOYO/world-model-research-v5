@@ -37,10 +37,12 @@
     markup: () => editorialReviewCard(review)
   }));
   const dates = new Map(window.V5_LIBRARY.team.documents.map(entry => [entry.id, entry]));
-  const documentRows = window.V5_LIBRARY.documents.filter(record => record.type === '技术调研').map(record => {
+  const documentRows = window.V5_LIBRARY.documents.filter(record =>
+    ['技术调研', '团队实测'].includes(record.type)).map(record => {
     const {date, dateBasis} = dates.get(record.id);
     return {
-      anchor: 'report-' + record.id, kind: 'research', source: 'internal', products: [], date,
+      anchor: 'report-' + record.id, kind: record.type === '团队实测' ? 'evaluation' : 'research',
+      source: 'internal', products: record.products || [], date,
       text: [record.title, record.summary, ...record.authors, ...record.tags].join(' '),
       markup: () => teamDocumentCard({record, date, dateBasis})
     };
