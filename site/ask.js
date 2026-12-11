@@ -848,7 +848,15 @@
   function caseFact(question, options) {
     if (options.sourceId || options.from || options.to || options.type || options.author || options.tag ||
         options.include?.length || options.exclude?.length || options.version || options.scope === 'team') return null;
-    const metric = /下载量|下载数|多少下载|下载了?多少|销量|卖了?多少|售出多少|销量多少/.test(question);
+    const fields = [
+      ['下载量', /下载量|下载数|多少下载|下载了?多少/],
+      ['销量', /销量|卖了?多少|售出多少/],
+      ['试玩人数', /试玩人数|试玩.*多少|多少人.*试玩/],
+      ['愿望单', /愿望单/],
+      ['活动参与人数', /参与人数|多少人.*参与|参与.*多少人/],
+      ['弹幕总数', /弹幕.*(?:数量|总数|多少)|多少.*弹幕/]
+    ].filter(([, pattern]) => pattern.test(question)).map(([name]) => name);
+    const metric = fields.length || /市场数据|规模数据/.test(question);
     const platform = /什么平台|哪个平台|哪些平台|支持.*平台|在哪.*(?:玩|下载|体验)|哪里.*(?:玩|下载|体验)|试玩入口/.test(question);
     if (!metric && !platform) return null;
     const normalize = value => String(value).normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -859,12 +867,16 @@
     });
     if (matches.length !== 1) return null;
     const entry = matches[0];
-    const data = entry.market;
-    const field = /下载/.test(question) ? '下载量' : /销量|卖|售出/.test(question) ? '销量' : '';
-    const market = data && (!field || field === data.metric)
-      ? data.scope + '的' + data.metric + '为' + data.label + (data.date ? '，披露日为 ' + data.date : '') + '。'
-      : entry.stage === '团队策划' ? '这条是团队策划，商业数据不适用。'
-      : '案例表暂未核到可引用的' + (field || '市场数据') + '。';
+    const figures = [entry.market, ...(entry.market_details || [])].filter(Boolean);
+    const matching = fields.length ? figures.filter(row => fields.includes(row.metric)) : figures;
+    const missing = fields.filter(field => !matching.some(data => data.metric === field));
+    const marketLines = matching.map(data =>
+      data.metric + ' ' + data.label + '。统计范围为' + data.scope + (data.date ? '，披露日为 ' + data.date : '') + '。');
+    if (!matching.length || missing.length) {
+      marketLines.push(entry.stage === '团队策划' ? '这条是团队策划，商业数据不适用。'
+        : '案例表暂未核到可引用的' + (missing.join('和') || '市场数据') + '。');
+    }
+    const market = marketLines.join('\n');
     const access = entry.entries.length ? '已核到的入口有 ' +
       entry.entries.map(link => link.platform + '（' + link.label + '）').join('、') + '。'
       : '已登记' + (entry.platforms.length ? entry.platforms.join('、') : '来源线索') + '，体验入口待核对。';
